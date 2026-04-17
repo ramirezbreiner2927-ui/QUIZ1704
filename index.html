@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Areas Naturales de Colombia</title>
+    <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist@2.27.0/plotly.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f5f7fa;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 2rem;
+            gap: 1.5rem;
+        }
+
+        .card {
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 2px 16px rgba(0,0,0,0.08);
+            padding: 2rem;
+            max-width: 960px;
+            width: 100%;
+        }
+
+        h1 { font-size: 20px; color: #1a1a2e; margin-bottom: 4px; }
+        p  { font-size: 13px; color: #6b7280; margin-bottom: 1.5rem; }
+
+        .api-tag {
+            display: inline-block;
+            font-size: 11px;
+            background: #e0f2fe;
+            color: #0369a1;
+            border-radius: 6px;
+            padding: 3px 8px;
+            margin-bottom: 1rem;
+            font-family: monospace;
+        }
+
+        .loading { text-align: center; padding: 3rem; color: #9ca3af; font-size: 14px; }
+        .error   { text-align: center; padding: 3rem; color: #ef4444; font-size: 14px; }
+
+        footer {
+            max-width: 960px;
+            width: 100%;
+            text-align: center;
+            padding: 1rem;
+            font-size: 13px;
+            color: #6b7280;
+            border-top: 1px solid #e5e7eb;
+            margin-top: 0.5rem;
+        }
+
+        footer span { color: #e74c3c; }
+    </style>
+</head>
+<body>
+
+<!-- CARD 1: Pie Chart -->
+<div class="card">
+    <div class="api-tag">GET https://api-colombia.com/api/v1/NaturalArea</div>
+    <h1>Distribucion por categoria</h1>
+    <p>Cantidad de areas naturales segun tipo de categoria natural</p>
+    <div id="chart-pie"><div class="loading">Cargando datos de la API...</div></div>
+</div>
+
+<!-- CARD 2: Bar Chart -->
+<div class="card">
+    <div class="api-tag">GET https://api-colombia.com/api/v1/NaturalArea</div>
+    <h1>Top 10 - Mayor extension</h1>
+    <p>Areas naturales con mayor superficie registrada en km2</p>
+    <div id="chart-bar"><div class="loading">Cargando datos de la API...</div></div>
+</div>
+
+<!-- FOOTER -->
+<footer>
+    Realizado con <span>&#10084;&#65039;</span> por: Camilo Herrera
+</footer>
+
+<script>
+    var COLORS = [
+        '#2ecc71','#3498db','#e67e22','#9b59b6','#e74c3c',
+        '#1abc9c','#f39c12','#34495e','#e91e63','#00b894',
+        '#6c5ce7','#fd79a8','#00cec9','#d63031','#a29bfe',
+        '#74b9ff','#55efc4','#ffeaa7'
+    ];
+
+    async function init() {
+        try {
+            var areasRes = await fetch('https://api-colombia.com/api/v1/NaturalArea');
+            var catsRes  = await fetch('https://api-colombia.com/api/v1/CategoryNaturalArea');
+
+            var areas = await areasRes.json();
+            var cats  = await catsRes.json();
+
+            var catMap = {};
+            cats.forEach(function(c) { catMap[c.id] = c.name; });
+
+            // ── PIE CHART ──
+            var counts = {};
+            areas.forEach(function(a) {
+                var name = catMap[a.categoryNaturalAreaId] || 'Sin categoria';
+                counts[name] = (counts[name] || 0) + 1;
+            });
+
+            var pieLabels = Object.keys(counts);
+            var pieValues = Object.values(counts);
+
+            Plotly.newPlot('chart-pie', [{
+                type: 'pie',
+                labels: pieLabels,
+                values: pieValues,
+                hole: 0.4,
+                marker: {
+                    colors: COLORS.slice(0, pieLabels.length),
+                    line: { color: '#ffffff', width: 2 }
+                },
+                textinfo: 'percent',
+                hovertemplate: '<b>%{label}</b><br>%{value} areas<br>%{percent}<extra></extra>'
+            }], {
+                paper_bgcolor: 'transparent',
+                plot_bgcolor:  'transparent',
+                font: { family: 'Arial, sans-serif', size: 12, color: '#1a1a2e' },
+                height: 600,
+                margin: { t: 20, b: 200, l: 20, r: 20 },
+                legend: {
+                    orientation: 'h',
+                    x: 0.5,
+                    xanchor: 'center',
+                    y: -0.55,
+                    font: { size: 11 },
+                    bgcolor: 'transparent'
+                },
+                showlegend: true
+            }, { responsive: true, displayModeBar: false });
+
+            // ── BAR CHART ──
+            var conArea = areas
+                .filter(function(a) { return parseFloat(a.landArea) > 0; })
+                .sort(function(a, b) { return parseFloat(b.landArea) - parseFloat(a.landArea); })
+                .slice(0, 10);
+
+            var barLabels = conArea.map(function(a) {
+                return a.name.length > 35 ? a.name.substring(0, 33) + '...' : a.name;
+            });
+            var barValues = conArea.map(function(a) { return parseFloat(a.landArea); });
+            var barColors = conArea.map(function(a, i) { return COLORS[i % COLORS.length]; });
+
+            Plotly.newPlot('chart-bar', [{
+                type: 'bar',
+                orientation: 'h',
+                x: barValues,
+                y: barLabels,
+                marker: {
+                    color: barColors,
+                    line: { color: '#ffffff', width: 1 }
+                },
+                hovertemplate: '<b>%{y}</b><br>%{x:,.1f} km2<extra></extra>'
+            }], {
+                paper_bgcolor: 'transparent',
+                plot_bgcolor:  'transparent',
+                font: { family: 'Arial, sans-serif', size: 12, color: '#1a1a2e' },
+                height: 400,
+                margin: { t: 10, b: 50, l: 200, r: 30 },
+                xaxis: {
+                    gridcolor: '#f1f5f9',
+                    title: { text: 'km2', font: { size: 12, color: '#6b7280' } }
+                },
+                yaxis: {
+                    autorange: 'reversed',
+                    tickfont: { size: 11 }
+                }
+            }, { responsive: true, displayModeBar: false });
+
+        } catch(e) {
+            document.getElementById('chart-pie').innerHTML =
+                '<div class="error">No se pudo conectar con la API Colombia.</div>';
+            document.getElementById('chart-bar').innerHTML =
+                '<div class="error">No se pudo conectar con la API Colombia.</div>';
+        }
+    }
+
+    init();
+</script>
+</body>
+</html>
+
